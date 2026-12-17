@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kamera Pengawas Ujian Live (External Host)</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --panel: #0f172a;
+      --border: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --ok: #22c55e;
+      --warn: #facc15;
+      --err: #ef4444;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; }
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(250, 204, 21, 0.14);
+      border: 1px solid rgba(250, 204, 21, 0.35);
+      color: var(--warn);
+    }
+    .badge.live {
+      background: rgba(34, 197, 94, 0.16);
+      border-color: rgba(34, 197, 94, 0.4);
+      color: #86efac;
+    }
+    .badge.off {
+      background: rgba(239, 68, 68, 0.16);
+      border-color: rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: currentColor;
+      display: inline-block;
+    }
+    .btn {
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn.primary {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #fff;
+    }
+    .wrap {
+      flex: 1;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    /* Mode Siswa */
+    .student-box {
+      max-width: 560px;
+      width: 100%;
+      margin: auto;
+      background: var(--panel);
+      border: 2px solid #facc15;
+      border-radius: 16px;
+      padding: 12px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    .video-frame {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4/3;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #020617;
+      border: 1px solid #334155;
+    }
+    .video-frame video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+      display: block;
+    }
+    .fallback {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 16px;
+      font-size: 13px;
+      color: #cbd5e1;
+      background: rgba(2, 6, 23, 0.9);
+    }
+    /* Mode Guru (Grid seperti Zoom / Google Meet) */
+    .meet-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 12px;
+    }
+    .tile {
+      position: relative;
+      border-radius: 14px;
+      overflow: hidden;
+      background: #090d16;
+      border: 1px solid #22c55e;
+      display: flex;
+      flex-direction: column;
+      min-height: 210px;
+    }
+    .tile.offline { border-color: #334155; }
+    .tile-media {
+      position: relative;
+      flex: 1;
+      background: #020617;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .tile-media img, .tile-media video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .tile-foot {
+      padding: 8px 12px;
+      background: #111827;
+      border-top: 1px solid #1f2937;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .empty {
+      grid-column: 1 / -1;
+      padding: 36px 16px;
+      text-align: center;
+      border: 1px dashed #334155;
+      border-radius: 14px;
+      color: var(--muted);
+      background: var(--panel);
+      font-size: 13px;
+    }
+    .hint {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <strong id="pageTitle" style="font-size:13.5px">Kamera Pengawas Ujian Live</strong>
+      <span id="statusBadge" class="badge"><span class="dot"></span><span id="statusText">Menghubungkan…</span></span>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+      <span id="metaInfo" class="hint"></span>
+      <button type="button" id="btnAction" class="btn primary" style="display:none">Aktifkan Kamera</button>
+    </div>
+  </div>
+
+  <div class="wrap" id="appRoot"></div>
+
+  <script>
+    /**
+     * KONFIGURASI DEFAULT:
+     * Halaman ini menerima parameter URL:
+     * - role=siswa  atau  role=guru
+     * - examId=...
+     * - studentId=...
+     * - nama=...
+     * - kelas=...
+     * - room=... (kode ruang ujian unik, misal: UAS-IPA-8B)
+     */
+    const params = new URLSearchParams(window.location.search);
+    const ROLE = (params.get('role') || 'siswa').toLowerCase();
+    const EXAM_ID = params.get('examId') || 'UAS-ACTIVE';
+    const STUDENT_ID = params.get('studentId') || 'PESERTA';
+    const NAMA = params.get('nama') || STUDENT_ID;
+    const KELAS = params.get('kelas') || '-';
+    const ROOM = params.get('room') || EXAM_ID;
+
+    const statusBadge = document.getElementById('statusBadge');
+    const statusText = document.getElementById('statusText');
+    const metaInfo = document.getElementById('metaInfo');
+    const pageTitle = document.getElementById('pageTitle');
+    const btnAction = document.getElementById('btnAction');
+    const root = document.getElementById('appRoot');
+
+    // BroadcastChannel untuk uji coba lokal di PC yang sama (antar tab / iframe)
+    const bc = (typeof BroadcastChannel === 'function')
+      ? new BroadcastChannel('CAT_EXT_PROCTOR_' + ROOM)
+      : null;
+
+    function setStatus(kind, label) {
+      statusBadge.className = 'badge ' + (kind === 'live' ? 'live' : kind === 'off' ? 'off' : '');
+      statusText.textContent = label;
+    }
+
+    // ---------------------------------------------------------
+    // MODE SISWA (Mengakses Webcam PC/Laptop secara langsung)
+    // ---------------------------------------------------------
+    if (ROLE === 'siswa') {
+      pageTitle.textContent = 'Kamera Peserta: ' + NAMA;
+      metaInfo.textContent = 'ID: ' + STUDENT_ID + ' · Kelas: ' + KELAS;
+      btnAction.style.display = 'inline-block';
+
+      root.innerHTML = `
+        <div class="student-box">
+          <div class="video-frame">
+            <video id="localVideo" autoplay playsinline muted></video>
+            <div id="camFallback" class="fallback">
+              Klik <strong>Aktifkan Kamera</strong> lalu pilih <strong>Allow / Izinkan</strong> pada browser.
+            </div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px">
+            <span class="hint" id="studentStreamInfo">Menunggu izin webcam…</span>
+            <span class="hint">Ruang: <strong>${ROOM}</strong></span>
+          </div>
+        </div>
+      `;
+
+      const vid = document.getElementById('localVideo');
+      const fb = document.getElementById('camFallback');
+      const info = document.getElementById('studentStreamInfo');
+      let stream = null;
+      let timer = null;
+      const canvas = document.createElement('canvas');
+
+      function pushFrameToParentAndChannel() {
+        if (!stream || !vid.videoWidth || !vid.videoHeight) return;
+        const w = 280;
+        const h = Math.max(158, Math.round((vid.videoHeight / vid.videoWidth) * w));
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.save();
+        ctx.translate(w, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(vid, 0, 0, w, h);
+        ctx.restore();
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.55);
+        const payload = {
+          type: 'CAT_PROCTOR_LIVE_FRAME',
+          room: ROOM,
+          examId: EXAM_ID,
+          studentId: STUDENT_ID,
+          nama: NAMA,
+          kelas: KELAS,
+          frame: dataUrl,
+          updatedAt: new Date().toLocaleTimeString('id-ID'),
+          ts: Date.now()
+        };
+        if (bc) {
+          try { bc.postMessage(payload); } catch (e) {}
+        }
+        // Kirim juga ke parent window (jika ditempel via iframe di Apps Script)
+        try {
+          window.parent.postMessage(payload, '*');
+        } catch (e) {}
+        info.textContent = 'Siaran live · ' + payload.updatedAt;
+      }
+
+      async function startWebcam() {
+        try {
+          if (stream) {
+            stream.getTracks().forEach(t => t.stop());
+            stream = null;
+          }
+          setStatus('', 'Meminta izin…');
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error('Browser tidak mendukung webcam (pastikan memakai HTTPS).');
+          }
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({
+              video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+              audio: false
+            });
+          } catch (e) {
+            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          }
+          vid.srcObject = stream;
+          await vid.play().catch(() => {});
+          fb.style.display = 'none';
+          setStatus('live', 'LIVE CAM');
+          info.textContent = 'Webcam aktif & terhubung';
+          if (timer) clearInterval(timer);
+          pushFrameToParentAndChannel();
+          timer = setInterval(pushFrameToParentAndChannel, 500);
+        } catch (err) {
+          setStatus('off', 'CAM OFF');
+          fb.style.display = 'flex';
+          fb.innerHTML = 'Kamera belum aktif:<br><strong>' + ((err && (err.message || err.name)) || 'Izin ditolak') + '</strong>';
+          info.textContent = 'Pastikan halaman dibuka di HTTPS & izin kamera Allowed';
+        }
+      }
+
+      btnAction.addEventListener('click', startWebcam);
+      startWebcam();
+    }
+
+    // ---------------------------------------------------------
+    // MODE GURU (Ruang Pengawasan Grid seperti Zoom / Google Meet)
+    // ---------------------------------------------------------
+    else {
+      pageTitle.textContent = 'Ruang Pengawasan Ujian Live (Grid)';
+      metaInfo.textContent = 'Ruang: ' + ROOM;
+      btnAction.textContent = 'Refresh Grid';
+      btnAction.style.display = 'inline-block';
+
+      const peers = new Map();
+
+      function renderGrid() {
+        const now = Date.now();
+        const list = Array.from(peers.values());
+        const liveCount = list.filter(p => (now - p.ts) <= 10000).length;
+        setStatus(liveCount > 0 ? 'live' : '', 'Live: ' + liveCount + ' / ' + list.length);
+
+        if (!list.length) {
+          root.innerHTML = '<div class="meet-grid"><div class="empty">Menunggu siaran kamera peserta ujian pada ruang <strong>' + ROOM + '</strong>…<br>Buka halaman kamera siswa dengan <code>?role=siswa&amp;room=' + ROOM + '</code> untuk mulai memantau.</div></div>';
+          return;
+        }
+
+        const tiles = list.map(p => {
+          const online = (now - p.ts) <= 10000;
+          return `
+            <div class="tile ${online ? '' : 'offline'}">
+              <div class="tile-media">
+                <img src="${p.frame}" alt="${p.nama}" />
+                <span class="badge ${online ? 'live' : 'off'}" style="position:absolute;top:8px;right:8px">${online ? '● LIVE' : 'OFFLINE'}</span>
+              </div>
+              <div class="tile-foot">
+                <div style="min-width:0">
+                  <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${p.nama}</div>
+                  <div class="hint">${p.kelas} · ID ${p.studentId}</div>
+                </div>
+                <span class="hint">${p.updatedAt || '-'}</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        root.innerHTML = '<div class="meet-grid">' + tiles + '</div>';
+      }
+
+      if (bc) {
+        bc.onmessage = (ev) => {
+          const d = ev && ev.data;
+          if (!d || d.type !== 'CAT_PROCTOR_LIVE_FRAME') return;
+          peers.set(d.studentId, d);
+          renderGrid();
+        };
+      }
+
+      window.addEventListener('message', (ev) => {
+        const d = ev && ev.data;
+        if (!d || d.type !== 'CAT_PROCTOR_LIVE_FRAME') return;
+        peers.set(d.studentId, d);
+        renderGrid();
+      });
+
+      btnAction.addEventListener('click', renderGrid);
+      renderGrid();
+      setInterval(renderGrid, 2000);
+    }
+  </script>
+</body>
+</html>
